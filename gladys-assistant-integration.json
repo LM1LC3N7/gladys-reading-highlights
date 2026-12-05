@@ -1,177 +1,279 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Reading highlights",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Readwise and Reader: highlight of the day, documents to read, scenes on saves and highlights.",
+    "fr": "Readwise et Reader : passage du jour, documents à lire, scènes sur ajouts et surlignages."
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "version": "0.1.0",
+  "docker_image": "ghcr.io/lm1lc3n7/gladys-reading-highlights:0.1.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/LM1LC3N7/gladys-reading-highlights/main/cover.png",
+  "categories": ["services", "leisure"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": { "en": "How it works", "fr": "Fonctionnement" },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Gladys reads your Readwise account (and Reader, if you use it) through the official Readwise API, with your personal access token, read only. One device appears in the Discovery tab: highlights of the daily review and the first of them, documents in the Reader Inbox, Later and Shortlist. Five scene triggers: daily review ready, daily review completed, document saved, document finished, highlight added. Get your token at readwise.io/access_token. Unofficial integration, not affiliated with Readwise.",
+        "fr": "Gladys lit votre compte Readwise (et Reader, si vous l'utilisez) par l'API officielle de Readwise, avec votre jeton d'accès personnel, en lecture seule. Un appareil apparaît dans l'onglet Découverte : passages de la revue du jour et le premier d'entre eux, documents dans l'Inbox, Later et Shortlist de Reader. Cinq déclencheurs de scène : revue du jour prête, revue du jour terminée, document enregistré, document terminé, passage surligné. Votre jeton se trouve sur readwise.io/access_token. Intégration non officielle, sans lien avec Readwise."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://readwise.io/access_token",
+          "label": { "en": "Your access token", "fr": "Votre jeton d'accès" }
+        },
+        {
+          "url": "https://readwise.io/api_deets",
+          "label": { "en": "Readwise API", "fr": "API Readwise" }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
+      "key": "access_token",
+      "type": "secret",
+      "label": { "en": "Access token", "fr": "Jeton d'accès" },
       "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+        "en": "The personal access token of readwise.io/access_token. Kept by Gladys in its database, never shown again, sent only to readwise.io, in the Authorization header.",
+        "fr": "Le jeton d'accès personnel de readwise.io/access_token. Gardé par Gladys dans sa base, jamais réaffiché, envoyé seulement à readwise.io, dans l'en-tête Authorization."
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
+      "key": "follow_reader",
+      "type": "boolean",
+      "label": { "en": "Follow Reader", "fr": "Suivre Reader" },
       "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+        "en": "The Inbox, Later and Shortlist counts, and the \"document saved\" and \"document finished\" triggers. Uncheck it without Reader.",
+        "fr": "Les nombres de documents dans l'Inbox, Later et Shortlist, et les déclencheurs « document enregistré » et « document terminé ». Décochez sans Reader."
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "required": false,
+      "default": true
     },
     {
-      "key": "unit",
+      "key": "follow_highlights",
+      "type": "boolean",
+      "label": { "en": "Announce new highlights", "fr": "Annoncer les nouveaux passages" },
+      "description": {
+        "en": "The \"highlight added\" trigger (one more request per round).",
+        "fr": "Le déclencheur « passage surligné » (une requête de plus par lecture)."
+      },
+      "required": false,
+      "default": true
+    },
+    {
+      "key": "refresh_interval",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": { "en": "Refresh interval", "fr": "Intervalle de lecture" },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often Readwise is read. Scene triggers fire at most this late.",
+        "fr": "Fréquence de lecture de Readwise. Les déclencheurs ont au plus ce retard."
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "900",
+      "options": [
+        { "value": "600", "label": { "en": "10 minutes", "fr": "10 minutes" } },
+        { "value": "900", "label": { "en": "15 minutes", "fr": "15 minutes" } },
+        { "value": "1800", "label": { "en": "30 minutes", "fr": "30 minutes" } },
+        { "value": "3600", "label": { "en": "1 hour", "fr": "1 heure" } }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": { "en": "Test the connection", "fr": "Tester la connexion" },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "daily_review_ready",
+      "label": { "en": "Daily review ready", "fr": "Revue du jour prête" },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Readwise prepared a new daily review.",
+        "fr": "Readwise a préparé une nouvelle revue du jour."
+      },
+      "fields": [],
+      "variables": [
+        {
+          "key": "highlights_count",
+          "type": "number",
+          "label": { "en": "Highlights in the review", "fr": "Passages de la revue" }
+        },
+        {
+          "key": "first_highlight",
+          "type": "string",
+          "label": { "en": "First highlight", "fr": "Premier passage" }
+        },
+        {
+          "key": "first_title",
+          "type": "string",
+          "label": { "en": "Title of its source", "fr": "Titre de sa source" }
+        },
+        {
+          "key": "first_author",
+          "type": "string",
+          "label": { "en": "Author of its source", "fr": "Auteur de sa source" }
+        },
+        {
+          "key": "review_url",
+          "type": "string",
+          "label": { "en": "Link to the review", "fr": "Lien vers la revue" }
+        }
+      ]
+    },
+    {
+      "key": "daily_review_completed",
+      "label": { "en": "Daily review completed", "fr": "Revue du jour terminée" },
+      "description": {
+        "en": "You went through the daily review to the end.",
+        "fr": "Vous avez parcouru la revue du jour jusqu'au bout."
+      },
+      "fields": [],
+      "variables": [
+        {
+          "key": "highlights_count",
+          "type": "number",
+          "label": { "en": "Highlights in the review", "fr": "Passages de la revue" }
+        },
+        {
+          "key": "review_url",
+          "type": "string",
+          "label": { "en": "Link to the review", "fr": "Lien vers la revue" }
+        }
+      ]
+    },
+    {
+      "key": "document_saved",
+      "label": { "en": "Document saved in Reader", "fr": "Document enregistré dans Reader" },
+      "description": {
+        "en": "A document was saved in Reader (feed items excluded).",
+        "fr": "Un document a été enregistré dans Reader (hors éléments du flux)."
       },
       "fields": [
         {
-          "key": "device",
+          "key": "location",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": { "en": "Saved in", "fr": "Enregistré dans" },
+          "required": false,
+          "options": [
+            { "value": "new", "label": { "en": "Inbox", "fr": "Inbox" } },
+            { "value": "later", "label": { "en": "Later", "fr": "Later" } },
+            { "value": "shortlist", "label": { "en": "Shortlist", "fr": "Shortlist" } },
+            { "value": "archive", "label": { "en": "Archive", "fr": "Archive" } }
+          ]
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "category",
+          "type": "select",
+          "label": { "en": "Type", "fr": "Type" },
+          "required": false,
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            { "value": "article", "label": { "en": "Article", "fr": "Article" } },
+            { "value": "email", "label": { "en": "Email", "fr": "E-mail" } },
+            { "value": "pdf", "label": { "en": "PDF", "fr": "PDF" } },
+            { "value": "epub", "label": { "en": "Book (EPUB)", "fr": "Livre (EPUB)" } },
+            { "value": "tweet", "label": { "en": "Tweet", "fr": "Tweet" } },
+            { "value": "video", "label": { "en": "Video", "fr": "Vidéo" } },
+            { "value": "rss", "label": { "en": "Feed item", "fr": "Élément de flux" } }
           ]
         }
       ],
       "variables": [
+        { "key": "title", "type": "string", "label": { "en": "Title", "fr": "Titre" } },
+        { "key": "author", "type": "string", "label": { "en": "Author", "fr": "Auteur" } },
+        { "key": "site_name", "type": "string", "label": { "en": "Site", "fr": "Site" } },
         {
-          "key": "target",
+          "key": "word_count",
+          "type": "number",
+          "label": { "en": "Word count", "fr": "Nombre de mots" }
+        },
+        { "key": "url", "type": "string", "label": { "en": "Reader link", "fr": "Lien Reader" } },
+        {
+          "key": "source_url",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": { "en": "Original link", "fr": "Lien d'origine" }
         }
       ]
-    }
-  ],
-  "scene_actions": [
+    },
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "document_finished",
+      "label": { "en": "Document finished in Reader", "fr": "Document terminé dans Reader" },
       "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+        "en": "A Reader document was moved to the Archive.",
+        "fr": "Un document de Reader a été déplacé dans l'Archive."
       },
-      "timeout_seconds": 15,
       "fields": [
         {
-          "key": "device",
+          "key": "category",
           "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": { "en": "Type", "fr": "Type" },
+          "required": false,
+          "options": [
+            { "value": "article", "label": { "en": "Article", "fr": "Article" } },
+            { "value": "email", "label": { "en": "Email", "fr": "E-mail" } },
+            { "value": "pdf", "label": { "en": "PDF", "fr": "PDF" } },
+            { "value": "epub", "label": { "en": "Book (EPUB)", "fr": "Livre (EPUB)" } },
+            { "value": "tweet", "label": { "en": "Tweet", "fr": "Tweet" } },
+            { "value": "video", "label": { "en": "Video", "fr": "Vidéo" } },
+            { "value": "rss", "label": { "en": "Feed item", "fr": "Élément de flux" } }
+          ]
         }
       ],
-      "outputs": [
+      "variables": [
+        { "key": "title", "type": "string", "label": { "en": "Title", "fr": "Titre" } },
+        { "key": "author", "type": "string", "label": { "en": "Author", "fr": "Auteur" } },
+        { "key": "site_name", "type": "string", "label": { "en": "Site", "fr": "Site" } },
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "word_count",
+          "type": "number",
+          "label": { "en": "Word count", "fr": "Nombre de mots" }
+        },
+        { "key": "url", "type": "string", "label": { "en": "Reader link", "fr": "Lien Reader" } },
+        {
+          "key": "source_url",
+          "type": "string",
+          "label": { "en": "Original link", "fr": "Lien d'origine" }
         }
       ]
-    }
-  ],
-  "widgets": [
+    },
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
+      "key": "highlight_added",
+      "label": { "en": "Highlight added", "fr": "Passage surligné" },
       "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+        "en": "A new highlight reached Readwise (from Reader, a Kindle, an app...).",
+        "fr": "Un nouveau passage est arrivé dans Readwise (de Reader, d'une Kindle, d'une appli...)."
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "fields": [
+        {
+          "key": "category",
+          "type": "select",
+          "label": { "en": "Source type", "fr": "Type de source" },
+          "required": false,
+          "options": [
+            { "value": "books", "label": { "en": "Book", "fr": "Livre" } },
+            { "value": "articles", "label": { "en": "Article", "fr": "Article" } },
+            { "value": "tweets", "label": { "en": "Tweet", "fr": "Tweet" } },
+            { "value": "podcasts", "label": { "en": "Podcast", "fr": "Podcast" } },
+            { "value": "supplementals", "label": { "en": "Supplemental", "fr": "Complément" } }
+          ]
+        }
+      ],
+      "variables": [
+        { "key": "text", "type": "string", "label": { "en": "Highlight", "fr": "Passage" } },
+        { "key": "note", "type": "string", "label": { "en": "Note", "fr": "Note" } },
+        { "key": "title", "type": "string", "label": { "en": "Title", "fr": "Titre" } },
+        { "key": "author", "type": "string", "label": { "en": "Author", "fr": "Auteur" } },
+        {
+          "key": "url",
+          "type": "string",
+          "label": { "en": "Readwise link", "fr": "Lien Readwise" }
+        }
+      ]
     }
   ]
 }

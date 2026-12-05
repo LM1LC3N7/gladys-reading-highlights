@@ -1,45 +1,52 @@
 // -----------------------------------------------------------------------------
-// Integration configuration.
-//
-// The configuration is filled in by the user in Gladys, from the `config_schema`
-// declared in `gladys-assistant-integration.json`. The SDK fetches it for you
-// (`gladys.getConfig()`) and notifies you of every change through
-// `gladys.onConfigUpdated()`.
-//
-// This module only provides defaults and normalizes the received object, so the
-// rest of the code never has to deal with `undefined`.
+// The configuration the user fills (manifest `config_schema`), normalized.
+// Pure. An invalid entry is only flagged, never kept nor shown back: a token
+// pasted with an invisible character must never reach a status or a log.
 // -----------------------------------------------------------------------------
 
-// Defaults: they MUST stay consistent with the `default` values declared in the
-// `config_schema` of the manifest.
-export const DEFAULT_CONFIG = {
-  latitude: 48.8566, // Paris
-  longitude: 2.3522,
-  unit: 'celsius', // 'celsius' | 'fahrenheit'
-  // Seconds between two reads of the polled sensors. Gladys polls at most once
-  // a minute: slower intervals are applied by skipping polls (see
-  // createPoller in src/devices/index.js).
-  poll_frequency: 300,
-  // Reserved key (NOT in config_schema): because the manifest declares both
-  // 'local' and 'cloud' in its `transports` field, Gladys shows a standard
-  // "Prefer the local connection" toggle and sends the user's choice here.
-  // Read-only for the integration; defaults to true.
-  GLADYS_PREFER_LOCAL: true,
-};
+import { REFRESH_INTERVALS } from './constants.js';
+
+// Defaults: they MUST match the `default` values of the manifest.
+export const DEFAULTS = Object.freeze({
+  follow_reader: true,
+  follow_highlights: true,
+  refresh_interval: '900',
+});
 
 /**
- * Merge the user config with the defaults.
- * @param {Record<string, unknown>} raw config returned by the SDK
+ * What an access token may hold: letters, digits, - and _ (the tokens of
+ * readwise.io/access_token are 50 such characters; a little room either way).
+ * Never a space, CR, LF nor any other character that could end a header.
  */
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,200}$/;
+
+const text = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const flag = (value, fallback) => {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return fallback;
+};
+
 export function normalizeConfig(raw = {}) {
+  raw = raw ?? {};
+  // "Token xxx" pasted whole: the word is the header's, not the token's.
+  const token = text(raw.access_token).replace(/^Token\s+/i, '');
+  const interval = REFRESH_INTERVALS.includes(String(raw.refresh_interval))
+    ? String(raw.refresh_interval)
+    : DEFAULTS.refresh_interval;
   return {
-    ...DEFAULT_CONFIG,
-    ...raw,
-    // Force the types: config may arrive as strings from a form.
-    latitude: Number(raw.latitude ?? DEFAULT_CONFIG.latitude),
-    longitude: Number(raw.longitude ?? DEFAULT_CONFIG.longitude),
-    poll_frequency: Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency),
-    // The preference is a boolean; anything but an explicit false means true.
-    GLADYS_PREFER_LOCAL: raw.GLADYS_PREFER_LOCAL !== false,
+    token,
+    tokenInvalid: token !== '' && !TOKEN_PATTERN.test(token),
+    followReader: flag(raw.follow_reader, DEFAULTS.follow_reader),
+    followHighlights: flag(raw.follow_highlights, DEFAULTS.follow_highlights),
+    intervalMs: Number(interval) * 1000,
   };
+}
+
+/** What is missing or wrong for a reading, or null when the configuration can be used. */
+export function configProblem(config) {
+  if (!config.token) return 'token_missing';
+  if (config.tokenInvalid) return 'token_invalid';
+  return null;
 }

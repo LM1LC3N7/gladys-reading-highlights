@@ -1,0 +1,176 @@
+[
+  {
+    "name": "token with a space or a new line sent",
+    "file": "src/config.js",
+    "from": "tokenInvalid: token !== '' && !TOKEN_PATTERN.test(token),",
+    "to": "tokenInvalid: false,"
+  },
+  {
+    "name": "redirect read as an answer",
+    "file": "src/readwise/client.js",
+    "from": "if (status >= 300 && status <= 399) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "announced length not checked",
+    "file": "src/readwise/http.js",
+    "from": "Number.isFinite(announced) && announced > maxBytes",
+    "to": "false"
+  },
+  {
+    "name": "streamed size not checked",
+    "file": "src/readwise/http.js",
+    "from": "if (size > maxBytes) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "bucket not counted",
+    "file": "src/readwise/client.js",
+    "from": "      if (times.length < cap) {",
+    "to": "      if (true) {"
+  },
+  {
+    "name": "bucket wait not cut by close",
+    "file": "src/readwise/client.js",
+    "from": "      await this.#sleep(Math.max(1, wait));\n      if (this.closed) throw new ReadwiseError(CODES.CLOSED, 'Client closed');",
+    "to": "      await this.#sleep(Math.max(1, wait));"
+  },
+  {
+    "name": "401 of the token check not a refusal",
+    "file": "src/app.js",
+    "from": "    if (isHttp(err, 401)) {\n      await this.refuse(generation);\n      return 'stop';",
+    "to": "    if (false) {\n      await this.refuse(generation);\n      return 'stop';"
+  },
+  {
+    "name": "401/403 of another route taken as a refusal",
+    "file": "src/app.js",
+    "from": "      if (isHttp(err, 401, 403)) this.authWanted = true;",
+    "to": "      if (isHttp(err, 401, 403)) {\n        await this.refuse(generation);\n        return { stop: true };\n      }"
+  },
+  {
+    "name": "refused token sent again after a restart",
+    "file": "src/app.js",
+    "from": "      if (a === refused.a && b === refused.b) {",
+    "to": "      if (false) {"
+  },
+  {
+    "name": "a new token not tried when the marks coincide",
+    "file": "src/app.js",
+    "from": "    const changed = this.lastToken !== undefined && this.lastToken !== this.config.token;",
+    "to": "    const changed = false;"
+  },
+  {
+    "name": "one mark only",
+    "file": "src/app.js",
+    "from": "      if (a === refused.a && b === refused.b) {",
+    "to": "      if (a === refused.a) {"
+  },
+  {
+    "name": "429 does not pause",
+    "file": "src/app.js",
+    "from": "      if (isHttp(err, 429)) {\n        // The limits are per token: every request waits.\n        await this.pause(err, generation);",
+    "to": "      if (false) {\n        await this.pause(err, generation);"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/app.js",
+    "from": "const asked = Number.isFinite(err?.retryAfterMs) ? err.retryAfterMs : null;",
+    "to": "const asked = null;"
+  },
+  {
+    "name": "pause not kept in /data",
+    "file": "src/app.js",
+    "from": "      if (left <= TIMINGS.PAUSE_MAX_MS) this.pauseUntil = mono + left;",
+    "to": ""
+  },
+  {
+    "name": "last attempt not honoured after a restart",
+    "file": "src/app.js",
+    "from": "        delay = Math.min(intervalMs, Math.max(0, last + intervalMs - wall));",
+    "to": "        delay = 0;"
+  },
+  {
+    "name": "/data unreadable reads at once",
+    "file": "src/app.js",
+    "from": "      delay = intervalMs; // the last attempt is unknown: a whole interval, never sooner",
+    "to": "      delay = 0;"
+  },
+  {
+    "name": "event published although /data was not written",
+    "file": "src/app.js",
+    "from": "    if (!ok) {\n      this.logger.warn(",
+    "to": "    if (false) {\n      this.logger.warn("
+  },
+  {
+    "name": "one 5xx route pauses everything",
+    "file": "src/app.js",
+    "from": "        if (failing >= 2) {",
+    "to": "        if (failing >= 1) {"
+  },
+  {
+    "name": "all routes failing still connected",
+    "file": "src/app.js",
+    "from": "        connected = errors.length < routes.length;",
+    "to": "        connected = true;"
+  },
+  {
+    "name": "failing route not spaced out",
+    "file": "src/app.js",
+    "from": "      this.failed(route);\n",
+    "to": "\n"
+  },
+  {
+    "name": "stale readings published to a new device",
+    "file": "src/app.js",
+    "from": "    const fresh = (readAt) => readAt !== null && mono - readAt < this.config.intervalMs;",
+    "to": "    const fresh = (readAt) => readAt !== null;"
+  },
+  {
+    "name": "getConfig failure not retried",
+    "file": "src/handlers.js",
+    "from": "      app.retryStart(startFromGladys);",
+    "to": ""
+  },
+  {
+    "name": "feed items announced as saved",
+    "file": "src/triggers.js",
+    "from": "      doc.location !== 'feed' &&",
+    "to": ""
+  },
+  {
+    "name": "old documents announced",
+    "file": "src/triggers.js",
+    "from": "  at !== null && (serverNow === null || serverNow - at <= EVENT_MAX_AGE_MS);",
+    "to": "  at !== null;"
+  },
+  {
+    "name": "events repeated",
+    "file": "src/triggers.js",
+    "from": "      !seen.has(savedKey)",
+    "to": "      true"
+  },
+  {
+    "name": "a cut batch announced",
+    "file": "src/triggers.js",
+    "from": "  if (!complete) return { saved: [], finished: [], ref: moveOn(ref, [], serverNow) };",
+    "to": ""
+  },
+  {
+    "name": "empty review published as 0",
+    "file": "src/readwise/parse.js",
+    "from": "count: list.length > 0 && list.length <= LIMITS.COUNT_MAX ? list.length : null,",
+    "to": "count: list.length,"
+  },
+  {
+    "name": "huge /data file read",
+    "file": "src/store.js",
+    "from": "        if (content.length > MAX_FILE) return { state: STORE_STATES.CORRUPT, data: EMPTY() };",
+    "to": ""
+  },
+  {
+    "name": "review completed guessed from an unknown",
+    "file": "src/triggers.js",
+    "from": "  if (review.completed === null) return { ready: false, completed: false, ref };",
+    "to": ""
+  }
+]

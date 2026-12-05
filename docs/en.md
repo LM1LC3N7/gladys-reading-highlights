@@ -1,61 +1,129 @@
-# Demo Devices Template
+# Reading highlights (Readwise and Reader)
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+Bring your **Readwise** reading life into Gladys: the highlights of today's
+daily review and the first of them, the documents waiting in your **Reader**
+Inbox, Later and Shortlist, and start a scene when the daily review is ready
+or completed, when a document is saved or finished, or when a new highlight
+arrives. Read only: Gladys never changes anything in your account.
 
-## What you get
+Unofficial integration, not affiliated with, nor endorsed by, Readwise.
+Readwise and Reader are names of Readwise, Inc.; their terms reserve the
+marks, so this integration carries a descriptive name and no logo. It has
+**never been tested with a real Readwise account**: it is written from the
+official API documentation and tested against a simulated Readwise. Reports
+are welcome.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+## What you need
+
+- A Readwise account (Reader is optional).
+- Your **access token**: open <https://readwise.io/access_token> while signed
+  in, and copy the token. The documentation of the Readwise API invites each
+  user to use their own token this way; nothing else is needed.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+- **Access token**: kept by Gladys in its database, never shown again, sent
+  only to readwise.io, in the `Authorization` header. It never appears in the
+  logs, the status, nor the files of the integration.
+- **Follow Reader** (checked by default): the Inbox, Later and Shortlist
+  counts, and the "document saved" and "document finished" triggers. Uncheck
+  it if you do not use Reader.
+- **Announce new highlights** (checked by default): the "highlight added"
+  trigger.
+- **Refresh interval**: every 10, 15 (default), 30 or 60 minutes. Scene
+  triggers fire at most this late.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+Press **Test the connection**: it checks the token once (at most once a
+minute).
 
-## Actions
+## Device
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+One device appears in the _Discovery_ tab: **Reading highlights**. Features
+(read only):
 
-## Scenes
+- **Daily review highlights**: how many highlights the latest daily review
+  holds. Not published when there is no review yet, nor for an empty one.
+- **Highlight of the day**: the first highlight of the latest review, with
+  the title of its source (250 characters at most).
+- **Reader Inbox**, **Reader Later**, **Reader Shortlist** (with Reader
+  followed): the number of documents in each location, as Reader counts them
+  (an empty Inbox is a real 0).
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+## Scene triggers
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+Each first reading only takes a reference (kept in `/data`): nothing that
+happened before the integration started is announced, and a restart neither
+repeats nor loses an event. An event is announced only once its reference is
+written in `/data`; if `/data` cannot be written, events are held back (said
+in the log) rather than risk a repeat.
 
-## Dashboard
+- **Daily review ready**: Readwise prepared a new daily review. Variables:
+  number of highlights, the first highlight, its title and author, the link
+  to the review.
+- **Daily review completed**: you went through the review to the end.
+  Variables: number of highlights, the link.
+- **Document saved in Reader**: a document saved in Reader (feed items and
+  the highlights made in Reader are left out). Filters: where it was saved
+  (Inbox, Later, Shortlist, Archive), its type. Variables: title, author,
+  site, word count, Reader link, original link.
+- **Document finished in Reader**: a document moved to the Archive. Filter:
+  its type. Same variables.
+- **Highlight added**: a new highlight reached Readwise (from Reader, a
+  Kindle, an app...). Filter: the type of its source. Variables: the
+  highlight, its note, the title, the author, the Readwise link.
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+A document or highlight is announced only while it is young: saved, moved or
+created less than 2 hours before the reading, by Readwise's clock. When more
+changes arrive at once than one reading takes (three pages of 100: an
+import), none of them is announced; the next readings go on from there. At
+most 20 events per reading.
 
-## Troubleshooting
+## Requests and limits
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+Readwise publishes its rate limits per token: 240 requests per minute, 20 per
+minute for the list endpoints (and 20 for the Reader document list). The
+integration uses at most half of each, in a sliding minute, so your other
+tools keep the rest. One request at a time. A reading sends:
+
+- the token check (the first reading, after a refusal of another request,
+  then once a day);
+- the daily review;
+- with Reader followed, three counts (Inbox, Later, Shortlist) and the
+  documents changed since the last reading;
+- with new highlights announced, the highlights changed since the last
+  reading.
+
+That is 6 requests every 15 minutes with the defaults. A reading is never
+sooner than the interval, even after a restart (the time of the last reading
+is kept in `/data`).
+
+## Errors
+
+- **The token is refused** (HTTP 401 on the token check): nothing is sent
+  again, also after a restart, until you enter another token or press
+  **Test the connection** (a success resumes the readings at once). Saving
+  the configuration with the same token does not send it again. A new token
+  entered while the integration runs is always tried; one entered while it
+  was stopped is held back only in the rare case (1 in 65,536) where both
+  marks coincide: press **Test the connection** then.
+- **A 401 or 403 on another request** (for example Reader without access) is
+  not a refusal: that reading is spaced out (next reading, then every 2, 4...
+  readings, an hour at most), the token is checked again, the rest goes on.
+- **HTTP 429** (too many requests): every request waits for the time Readwise
+  asks (`Retry-After`), else 1 minute doubling, between 1 minute and 6 hours;
+  kept in `/data`.
+- **HTTP 5xx**: that reading is spaced out; two in the same round pause every
+  request like a 429.
+- **No answer** in 15 s, an answer too large, a redirect, an unexpected
+  answer: that reading is spaced out and tried again.
+- **`/data` unreadable**: readings wait a whole interval, the file is read
+  again every 10 seconds, scene triggers wait.
+
+## Privacy
+
+The integration talks only to `readwise.io`, with your token, and only reads.
+`/data` keeps the time of the last reading, the end of a pause, the Readwise
+ids and dates of the trigger references, and, only while a token is refused,
+two 8-bit marks of it (keyed with a random salt; they cannot help guess a
+token and are erased by a success). Highlight texts go to Gladys only, as
+states and scene variables.
