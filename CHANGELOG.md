@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
 ### Fixed
 
 - An empty daily review (no passage) no longer announces "daily review
@@ -38,3 +40,6 @@ the notes of the version's GitHub Release.
 - Our share of the published rate limits (half of each, one request at a
   time), 429 pause with `Retry-After`, refused token kept in `/data` and
   never sent again on its own.
+
+[Unreleased]: https://github.com/LM1LC3N7/gladys-reading-highlights/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-reading-highlights/releases/tag/v0.1.1

@@ -1,6 +1,6 @@
 {
   "name": "gladys-reading-highlights",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for Readwise and Reader: the daily review and its highlight, the documents to read, scene triggers for new documents, finished documents and new highlights, read only through the official API with the personal access token. Unofficial, not affiliated with Readwise.",
   "type": "module",
