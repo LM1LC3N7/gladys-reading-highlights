@@ -10,7 +10,8 @@
 //   rw.fail.review = 500            every review request answers 500
 //   rw.fail.auth = [401]            the next auth request answers 401 (a list: one each)
 //   rw.fail.list = 'hang'           never answers (rejects after its timeout)
-//   rw.headers = { ... }            extra headers on every answer
+//   rw.headers = { ... }            extra headers on every answer (date: '' drops the Date)
+//   rw.badCursor = 'a b'            the next page cursor of every paged answer (unreadable)
 // -----------------------------------------------------------------------------
 
 import { CODES, ReadwiseError } from '../../src/readwise/http.js';
@@ -136,6 +137,7 @@ export function createFakeReadwise({ clock } = {}) {
       },
     ],
     pageSize: 100,
+    badCursor: null,
     fail: {},
     headers: {},
     log: [],
@@ -174,7 +176,8 @@ export function createFakeReadwise({ clock } = {}) {
     const size = Math.min(rw.pageSize, Number(q.get('limit') ?? 100) || 100);
     const start = Number(q.get('pageCursor')?.replace('c', '') ?? 0);
     const more = start + size < list.length;
-    return { slice: list.slice(start, start + size), next: more ? `c${start + size}` : null };
+    const next = more ? (rw.badCursor ?? `c${start + size}`) : null;
+    return { slice: list.slice(start, start + size), next };
   };
 
   rw.request = async (url, { token, timeout, maxBytes } = {}) => {

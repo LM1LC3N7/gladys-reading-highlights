@@ -25,8 +25,8 @@
 // route is never a refusal: that route only is spaced out (doubling up to
 // 1 h) and the token is checked again at the next round. HTTP 429 pauses
 // every request (Retry-After, else doubling from 1 min, 6 h at most), kept in
-// /data; a 5xx spaces its route out, two routes in 5xx in one round pause
-// everything.
+// /data; a 5xx spaces its route out alone, and pauses
+// everything only when every route read in the round is in 5xx.
 //
 // Every run belongs to a generation: a restart or a stop bumps it, and the
 // result of an older run is dropped after each await. Every timer goes
@@ -385,23 +385,28 @@ export class ReadingApp {
     const mono = this.monotonic();
     if (!this.authOk || this.authWanted || mono - this.authAt >= TIMINGS.AUTH_EVERY_MS) {
       const outcome = await this.checkAuth(generation);
-      if (generation !== this.generation || outcome !== 'ok') return;
+      // A 5xx of the token check says nothing of the token: the routes go on.
+      if (generation !== this.generation || (outcome !== 'ok' && outcome !== 'unsure')) return;
     }
-    let failing = 0;
+    let read = 0;
+    let serverErrors = 0;
+    let lastError = null;
     for (const route of this.routes()) {
       if (!this.allowed(route, this.monotonic())) continue;
       const outcome = await this.readRoute(route, generation);
       if (generation !== this.generation || outcome.stop) return;
+      read += 1;
       if (outcome.serverError) {
-        failing += 1;
-        if (failing >= 2) {
-          // Several routes in 5xx: Readwise itself is failing, every request waits.
-          await this.pause(outcome.serverError, generation);
-          return;
-        }
+        serverErrors += 1;
+        lastError = outcome.serverError;
       }
     }
-    this.pauses = 0;
+    if (read > 0 && serverErrors === read) {
+      // Every route read answered 5xx: Readwise itself is failing, every request waits.
+      await this.pause(lastError, generation);
+      return;
+    }
+    if (serverErrors === 0) this.pauses = 0;
   }
 
   /** The token check. Resolves 'ok', 'failed' or 'stop' (refused, paused, closed). */
@@ -424,9 +429,17 @@ export class ReadingApp {
       await this.refuse(generation);
       return 'stop';
     }
-    if (isHttp(err, 429) || isServerError(err)) {
+    if (isHttp(err, 429)) {
       await this.pause(err, generation);
       return 'stop';
+    }
+    if (isServerError(err)) {
+      // Never a pause: the other routes are read, the check comes again with the next round.
+      if (this.authError?.code !== err.code || this.authError?.status !== err.status) {
+        this.logger.warn(`Token check failed: ${this.describe(err)}`);
+      }
+      this.authError = err;
+      return 'unsure';
     }
     if (this.authError?.code !== err?.code || this.authError?.status !== err?.status) {
       this.logger.warn(`Token check failed: ${this.describe(err)}`);
@@ -474,7 +487,7 @@ export class ReadingApp {
     this.halt();
   }
 
-  /** HTTP 429 or 5xx: every request waits (Retry-After, else doubling from a minute). */
+  /** HTTP 429 (or every route read in 5xx): every request waits (Retry-After, else doubling from a minute). */
   async pause(err, generation) {
     this.pauses += 1;
     const asked = Number.isFinite(err?.retryAfterMs) ? err.retryAfterMs : null;
@@ -500,7 +513,7 @@ export class ReadingApp {
   }
 
   /** A failing route: tried again at the next round, then every 2, 4, 8... rounds (an hour at most). */
-  failed(route) {
+  failed(route, err) {
     const entry = this.backoff.get(route) ?? { failures: 0, nextAt: 0 };
     entry.failures += 1;
     const base = this.dueAt ?? this.monotonic();
@@ -510,6 +523,13 @@ export class ReadingApp {
         TIMINGS.RETRY_MAX_MS,
         this.config.intervalMs * (2 ** Math.min(10, entry.failures - 1) - 1),
       );
+    // A Retry-After (a 503, say) is honoured by this route alone.
+    if (Number.isFinite(err?.retryAfterMs)) {
+      entry.nextAt = Math.max(
+        entry.nextAt,
+        this.monotonic() + Math.min(TIMINGS.PAUSE_MAX_MS, err.retryAfterMs),
+      );
+    }
     this.backoff.set(route, entry);
   }
 
@@ -534,7 +554,7 @@ export class ReadingApp {
         this.logger.warn(`${route} not read (${this.describe(err)})`);
       }
       this.errors.set(route, err);
-      this.failed(route);
+      this.failed(route, err);
       return { stop: false, serverError: isServerError(err) ? err : null };
     }
     if (generation !== this.generation) return { stop: true };
@@ -652,8 +672,15 @@ export class ReadingApp {
       await this.announce({ reader: { since: this.referenceNow(), seen: [] } }, [], generation);
       return;
     }
-    const { saved, finished, ref } = detectDocuments(this.store.get('refs').reader, result);
-    if (!result.complete) this.logger.info('Too many Reader changes at once: none announced');
+    // No Date from Readwise: our own clock stands in (the reference still moves).
+    // The locations cut are already dropped by the client: the rest is announced.
+    const reading = { ...result, complete: true, serverNow: result.serverNow ?? this.now() };
+    const { saved, finished, ref } = detectDocuments(this.store.get('refs').reader, reading);
+    if (!result.complete) {
+      this.logger.info(
+        `Too many Reader changes at once in ${result.cut.join(', ')}: none announced there`,
+      );
+    }
     const doc = (d) => ({
       category: orNull(d.category),
       title: orNull(d.title),
@@ -675,7 +702,8 @@ export class ReadingApp {
       await this.announce({ highlights: { since: this.referenceNow(), seen: [] } }, [], generation);
       return;
     }
-    const { added, ref } = detectHighlights(this.store.get('refs').highlights, result);
+    const reading = { ...result, serverNow: result.serverNow ?? this.now() };
+    const { added, ref } = detectHighlights(this.store.get('refs').highlights, reading);
     if (!result.complete) this.logger.info('Too many highlight changes at once: none announced');
     const events = added.map((h) => [
       SCENE_TRIGGERS.HIGHLIGHT_ADDED,
@@ -831,7 +859,7 @@ export class ReadingApp {
     } catch (err) {
       if (generation === this.generation) {
         if (isHttp(err, 401)) await this.refuse(generation);
-        else if (isHttp(err, 429) || isServerError(err)) await this.pause(err, generation);
+        else if (isHttp(err, 429)) await this.pause(err, generation);
         else if (err instanceof ReadwiseError) this.authError = err;
         await this.updateStatus();
       }

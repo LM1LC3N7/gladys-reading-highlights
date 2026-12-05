@@ -82,10 +82,12 @@ test('buckets are separate; one request in flight at a time; close cuts a wait',
   assert.ok(codes.filter((c) => c === CODES.CLOSED).length >= 2);
 });
 
-test('changes: paged with the cursor, bounded to 3 pages, complete or not', async () => {
+test('changes: paged with the cursor, bounded to 3 pages a location, complete or not', async () => {
   const { clock, rw, client } = make();
   rw.pageSize = 2;
-  for (let i = 0; i < 5; i += 1) rw.documents.push(documentOf({ savedAt: NOW - 1000 }));
+  for (let i = 0; i < 5; i += 1) {
+    rw.documents.push(documentOf({ location: 'new', savedAt: NOW - 1000 }));
+  }
   const since = NOW - 60_000;
   const p = client.documentsSince(since);
   await clock.advance(0);
@@ -93,13 +95,21 @@ test('changes: paged with the cursor, bounded to 3 pages, complete or not', asyn
   assert.equal(result.complete, true);
   assert.equal(result.documents.length, 5);
   assert.equal(result.serverNow, NOW);
-  for (let i = 0; i < 5; i += 1) rw.documents.push(documentOf({ savedAt: NOW - 1000 }));
-  const q = client.documentsSince(since);
-  await clock.advance(0);
+  // A fresh client (the buckets of the first are partly spent): 10 changes in one location.
+  const second = make();
+  second.rw.pageSize = 2;
+  for (let i = 0; i < 10; i += 1) {
+    second.rw.documents.push(documentOf({ location: 'new', savedAt: NOW - 1000 }));
+  }
+  const q = second.client.documentsSince(since);
+  await second.clock.advance(0);
   const cut = await q;
   assert.equal(cut.complete, false);
-  assert.equal(cut.documents.length, LIMITS.CHANGE_PAGES * 2);
-  assert.equal(rw.log.at(-1).query.pageCursor, 'c4');
+  assert.deepEqual(cut.cut, ['new']);
+  assert.equal(cut.documents.length, 0, 'the cut location is dropped, never half announced');
+  const newCalls = second.rw.log.filter((r) => r.query.location === 'new');
+  assert.equal(newCalls.length, LIMITS.CHANGE_PAGES);
+  assert.equal(newCalls.at(-1).query.pageCursor, 'c4');
 });
 
 test('the review: 404 is "none"; another error is an error; the token in the header only', async () => {
@@ -180,4 +190,31 @@ test('Retry-After: seconds, an HTTP date against the Date header, a huge value c
   );
   assert.equal(retryAfterMs({ 'retry-after': '99999999999999' }), 1e12);
   assert.equal(retryAfterMs({}), null);
+});
+
+test('parsers: a cursor that is there but unreadable is flagged, not the end of the list', () => {
+  const list = (cursor) => parseList({ results: [], nextPageCursor: cursor });
+  assert.deepEqual(
+    [list(undefined).unreadable, list(null).unreadable, list('abc').unreadable],
+    [false, false, false],
+  );
+  for (const bad of ['a b', '', 'x'.repeat(201), 5]) assert.equal(list(bad).unreadable, true);
+  assert.equal(parseExport({ results: [], nextPageCursor: 'a b' }).unreadable, true);
+});
+
+test('documentsSince reads by location, never the feed, and cuts one location alone', async () => {
+  const { rw, client } = make();
+  rw.pageSize = 1;
+  const at = NOW - 1000;
+  for (let i = 0; i < 5; i += 1) rw.documents.push(documentOf({ location: 'new', savedAt: at }));
+  rw.documents.push(documentOf({ location: 'later', savedAt: at }));
+  rw.documents.push(documentOf({ location: 'feed', category: 'rss', savedAt: at }));
+  const result = await client.documentsSince(NOW - 60_000);
+  assert.deepEqual(result.cut, ['new']);
+  assert.equal(result.complete, false);
+  assert.deepEqual(
+    result.documents.map((d) => d.location),
+    ['later'],
+  );
+  assert.ok(rw.log.every((r) => r.query.location !== 'feed'));
 });

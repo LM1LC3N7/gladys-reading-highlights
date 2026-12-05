@@ -34,8 +34,9 @@ to date at the end of every milestone.
     (assumed, to be safe) and its page size;
   - what Reader answers to an account without Reader (assumed 401 or 403:
     spaced out, said in the status);
-  - the `Date` header is present (the references fall back to our clock
-    without it).
+  - the `Date` header is present (without it, the app passes our own clock
+    as Readwise's: the references move on with it and "young" is judged by
+    it; at worst our clock is more than 2 h off and nothing is announced).
 - [ ] **Milestone 3 — more** (not in v1): webhooks of Readwise (they exist)
       through Gladys Plus instead of polling; a "document to read next"
       text; tags as trigger filters; a widget.
@@ -76,14 +77,19 @@ to date at the end of every milestone.
   monotonic clock; a full bucket waits up to 65 s, cut by `stop()`.
   Interval 10 min at the fastest, 15 min by default. 429: every request
   waits (Retry-After, else 1 min doubling, 1 min to 6 h), in `/data`. 5xx:
-  that route spaced out; two routes in 5xx in a round: global pause.
+  that route spaced out alone (its `Retry-After` honoured by it only, a 5xx
+  of `/api/v2/auth/` blocks no route); global pause only on a 429 or when
+  every route read in the round is in 5xx. Reader documents: one list per
+  location (new, later, shortlist, archive; never `feed`), 3 pages each; a
+  location over the limit is silent alone (3 counts + 4 lists = 7 requests of
+  the 10/min bucket). An unreadable `nextPageCursor` is an error, not the end.
 - **Triggers**: the first reading of each stream only sets its reference;
   changes asked from the reference minus 2 min, deduplicated by keys (300
   per stream), announced only when younger than 2 h by Readwise's `Date`;
-  a batch of more than 3 pages announces nothing (an import); 20 events per
+  a location with more than 3 pages announces nothing (an import); 20 events per
   round. An event is published only after `store.update` returned true: an
-  unwritable `/data` holds the events back rather than risk a repeat after
-  a restart. A different account behind a new token keeps the references of
+  unwritable `/data` drops the events (never announced) rather than risk a
+  repeat after a restart. A different account behind a new token keeps the references of
   the previous one (the API gives no account id): at worst one "review
   ready" event, and old documents are filtered out by their age.
 - **Values**: a 404 review or an empty one publishes nothing; the Reader

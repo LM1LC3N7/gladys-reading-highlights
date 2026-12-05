@@ -7,9 +7,9 @@ du jour est prête ou terminée, quand un document est enregistré ou terminé,
 ou quand un nouveau passage arrive. En lecture seule : Gladys ne modifie
 jamais rien dans votre compte.
 
-Intégration non officielle, sans lien avec Readwise et non approuvée par
-Readwise. Readwise et Reader sont des noms de Readwise, Inc. ; leurs
-conditions réservent ces marques, d'où un nom descriptif et aucun logo. Elle
+« Readwise », « Readwise Reader » et les logos Readwise sont des marques de
+Readwise, Inc. ; intégration non officielle, non affiliée ni approuvée par
+Readwise, Inc. Leurs conditions réservent ces marques, d'où un nom descriptif et aucun logo. Elle
 n'a **jamais été testée avec un vrai compte Readwise** : elle est écrite
 d'après la documentation officielle de l'API et testée contre un Readwise
 simulé. Les retours sont les bienvenus.
@@ -58,8 +58,8 @@ Chaque première lecture ne prend qu'une référence (gardée dans `/data`) :
 rien de ce qui s'est passé avant le démarrage de l'intégration n'est annoncé,
 et un redémarrage ne répète ni ne perd un événement. Un événement n'est
 annoncé qu'une fois sa référence écrite dans `/data` ; si `/data` ne peut pas
-être écrit, les événements sont retenus (c'est dit dans le journal) plutôt
-que de risquer un doublon.
+être écrit, les événements de cette lecture sont abandonnés (jamais annoncés, c'est
+dit dans le journal) plutôt que de risquer un doublon.
 
 - **Revue du jour prête** : Readwise a préparé une nouvelle revue du jour.
   Variables : nombre de passages, le premier passage, son titre et son
@@ -79,8 +79,9 @@ que de risquer un doublon.
 
 Un document ou un passage n'est annoncé que s'il est récent : enregistré,
 déplacé ou créé moins de 2 heures avant la lecture, selon l'horloge de
-Readwise. Quand plus de changements arrivent d'un coup qu'une lecture n'en
-prend (trois pages de 100 : un import), aucun n'est annoncé ; les lectures
+Readwise. Quand plus de changements arrivent d'un coup dans un emplacement qu'une
+lecture n'en prend (trois pages de 100 par emplacement : un import), aucun de
+cet emplacement n'est annoncé (les autres emplacements le sont) ; les lectures
 suivantes repartent de là. Au plus 20 événements par lecture.
 
 ## Requêtes et limites
@@ -95,11 +96,12 @@ Une lecture envoie :
   requête, puis une fois par jour) ;
 - la revue du jour ;
 - avec Reader suivi, trois comptes (Inbox, Later, Shortlist) et les
-  documents changés depuis la lecture précédente ;
+  documents changés depuis la lecture précédente, une liste par emplacement
+  (Inbox, Later, Shortlist, Archive ; jamais les éléments de flux RSS) ;
 - avec les nouveaux passages annoncés, les passages changés depuis la
   lecture précédente.
 
-Soit 6 requêtes toutes les 15 minutes avec les réglages par défaut. Une
+Soit 9 requêtes toutes les 15 minutes avec les réglages par défaut. Une
 lecture n'arrive jamais avant l'intervalle, même après un redémarrage
 (l'heure de la dernière lecture est gardée dans `/data`).
 
@@ -120,12 +122,16 @@ lecture n'arrive jamais avant l'intervalle, même après un redémarrage
 - **HTTP 429** (trop de requêtes) : toutes les requêtes attendent le délai
   demandé par Readwise (`Retry-After`), sinon 1 minute doublée, entre
   1 minute et 6 heures ; gardé dans `/data`.
-- **HTTP 5xx** : cette lecture est espacée ; deux dans la même lecture
-  mettent toutes les requêtes en pause comme un 429.
+- **HTTP 5xx** : seule cette route est espacée (un `Retry-After` ne vaut que
+  pour elle) ; les autres routes sont lues, et un 5xx sur la vérification du
+  jeton n'en bloque aucune. Toutes les requêtes n'attendent, comme pour un 429,
+  que si toutes les routes lues du tour répondent 5xx.
+- **Curseur de page suivante illisible** : la lecture échoue (jamais prise
+  pour la fin de la liste) ; les références n'avancent pas.
 - **Pas de réponse** en 15 s, réponse trop grande, redirection, réponse
   inattendue : cette lecture est espacée et réessayée.
 - **`/data` illisible** : les lectures attendent un intervalle entier, le
-  fichier est relu toutes les 10 secondes, les déclencheurs attendent.
+  fichier est relu toutes les 10 secondes, les événements sont abandonnés.
 
 ## Confidentialité
 

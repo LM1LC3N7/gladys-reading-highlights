@@ -172,12 +172,18 @@ test('changes: document saved, document finished, highlight added, review ready 
   );
   await clock.advance(2 * MIN);
   const listCalls = rw.log.filter((r) => r.route === 'list' && r.query.updatedAfter);
-  assert.equal(listCalls.length, 1);
-  assert.equal(
-    listCalls[0].query.updatedAfter,
-    new Date(NOW - 2 * MIN).toISOString(),
-    'reference minus the overlap',
+  assert.deepEqual(
+    listCalls.map((r) => r.query.location),
+    ['new', 'later', 'shortlist', 'archive'],
+    'by location, never the feed',
   );
+  for (const call of listCalls) {
+    assert.equal(
+      call.query.updatedAfter,
+      new Date(NOW - 2 * MIN).toISOString(),
+      'reference minus the overlap',
+    );
+  }
   const savedEvents = events(gladys, SCENE_TRIGGERS.DOCUMENT_SAVED);
   assert.equal(savedEvents.length, 1, 'neither the feed item nor the Reader highlight');
   assert.deepEqual(savedEvents[0].data, {
@@ -488,21 +494,149 @@ test('429 with Retry-After: every request waits, kept in /data across a restart'
   assert.ok(rw.log.length > sent);
 });
 
-test('5xx on one route spaces it out alone; on two routes in a round, everything waits', async (t) => {
-  const { gladys, rw, clock } = await setup(t);
+test('5xx on one route spaces that route alone; no global pause unless every route read fails', async (t) => {
+  const { gladys, rw, clock, dataDir } = await setup(t);
   rw.fail.review = 503;
   await clock.advance(INTERVAL);
-  assert.equal(rw.count('list'), 7, 'the counts and the changes still read');
+  assert.equal(rw.count('list'), 3 + 4 + 3, 'the counts and the changes still read');
   assert.equal(gladys.fake.connectionStatus.connected, true);
+  assert.equal(storeOf(dataDir).pausedUntil ?? null, null);
+  // The Reader list (counts and documents: one URL) and the review in 5xx, the highlights read.
   rw.fail.list = 500;
+  const exports = rw.count('export');
   await clock.advance(INTERVAL);
-  const sent = rw.log.length;
-  await clock.advance(INTERVAL);
-  assert.ok(rw.log.length - sent <= 4, 'paused or spaced out');
-  assert.equal(rw.fail.review, 503);
+  assert.equal(rw.count('export'), exports + 1, 'the highlights are read at the same round');
+  assert.equal(storeOf(dataDir).pausedUntil ?? null, null, 'no global pause');
+  assert.doesNotMatch(statusText(gladys), /slow down/);
   rw.fail = {};
   await clock.advance(4 * INTERVAL);
   assert.equal(gladys.fake.connectionStatus.connected, true);
+});
+
+test('only the list in 5xx: the review and the highlights are read in the same round', async (t) => {
+  const { rw, clock, app } = await setup(t);
+  rw.fail.list = 503;
+  const [reviews, exports] = [rw.count('review'), rw.count('export')];
+  await clock.advance(INTERVAL);
+  assert.equal(rw.count('review'), reviews + 1);
+  assert.equal(rw.count('export'), exports + 1);
+  assert.equal(app.pauseUntil, null);
+});
+
+test('every route read in 5xx: a global pause', async (t) => {
+  const { rw, clock, app, dataDir } = await setup(t);
+  rw.fail.review = 503;
+  rw.fail.list = 503;
+  rw.fail.export = 503;
+  await clock.advance(INTERVAL);
+  assert.notEqual(app.pauseUntil, null);
+  assert.ok(storeOf(dataDir).pausedUntil > clock.now());
+});
+
+test('5xx on the token check blocks no other route', async (t) => {
+  const clock = fakeClock({ wall: NOW });
+  const rw = createFakeReadwise({ clock });
+  rw.fail.auth = 503;
+  const { gladys, app } = await setup(t, { rw, clock });
+  assert.equal(app.pauseUntil, null);
+  assert.ok(rw.count('review') >= 1, 'the review is read');
+  assert.ok(rw.count('list') >= 3, 'Reader is read');
+  assert.ok(gladys.fake.connectionStatus);
+  const before = rw.count('review');
+  await clock.advance(INTERVAL);
+  assert.equal(rw.count('review'), before + 1);
+});
+
+test('a 503 with Retry-After spaces only its route for that long', async (t) => {
+  const { rw, clock } = await setup(t);
+  rw.fail.review = [{ status: 503, body: {}, headers: { 'retry-after': String(2 * 3600) } }];
+  await clock.advance(INTERVAL);
+  const reviews = rw.count('review');
+  await clock.advance(3 * INTERVAL);
+  assert.equal(rw.count('review'), reviews, 'the review waits');
+  assert.ok(rw.count('export') >= 4, 'the others go on');
+  await clock.advance(2 * 3600_000);
+  assert.ok(rw.count('review') > reviews);
+});
+
+test('an empty review with a new id announces nothing; once it has passages, it is announced', async (t) => {
+  const { gladys, rw, clock, dataDir } = await setup(t);
+  rw.review = reviewOf(877266700, []);
+  await clock.advance(INTERVAL);
+  assert.equal(events(gladys, SCENE_TRIGGERS.REVIEW_READY).length, 0);
+  assert.equal(storeOf(dataDir).refs.review.id, 877266693, 'the reference stays');
+  rw.review = reviewOf(877266700, ['Now there is one.']);
+  await clock.advance(INTERVAL);
+  assert.equal(events(gladys, SCENE_TRIGGERS.REVIEW_READY).length, 1);
+});
+
+test('a burst of feed items does not hide a real addition (350 feed items + 1 Later)', async (t) => {
+  const { gladys, rw, clock } = await setup(t);
+  await clock.advance(INTERVAL - MIN);
+  const now = clock.now();
+  for (let i = 0; i < 350; i += 1) {
+    rw.documents.push(documentOf({ location: 'feed', category: 'rss', savedAt: now - 1000 }));
+  }
+  rw.documents.push(documentOf({ location: 'later', title: 'Real', savedAt: now - 1000 }));
+  await clock.advance(MIN);
+  const saved = events(gladys, SCENE_TRIGGERS.DOCUMENT_SAVED);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].data.title, 'Real');
+  assert.ok(
+    rw.log.every((r) => r.query.location !== 'feed'),
+    'the feed is never asked',
+  );
+});
+
+test('a location with too many changes is silent alone; the others are announced', async (t) => {
+  const { gladys, rw, clock } = await setup(t);
+  await clock.advance(INTERVAL - MIN);
+  const now = clock.now();
+  for (let i = 0; i < 350; i += 1) {
+    rw.documents.push(documentOf({ location: 'new', savedAt: now - 1000 }));
+  }
+  rw.documents.push(documentOf({ location: 'later', title: 'Real', savedAt: now - 1000 }));
+  await clock.advance(MIN);
+  const saved = events(gladys, SCENE_TRIGGERS.DOCUMENT_SAVED);
+  assert.deepEqual(
+    saved.map((e) => e.data.title),
+    ['Real'],
+  );
+});
+
+test('without a Date header, the references move on with our clock and an addition is announced once', async (t) => {
+  const clock = fakeClock({ wall: NOW });
+  const rw = createFakeReadwise({ clock });
+  rw.headers = { date: '' };
+  const { gladys, dataDir } = await setup(t, { rw, clock });
+  const first = storeOf(dataDir).refs.reader.since;
+  for (let i = 0; i < 3; i += 1) await clock.advance(INTERVAL);
+  const later = storeOf(dataDir).refs.reader.since;
+  assert.ok(later > first + 2 * INTERVAL, 'the reference moves with every round');
+  rw.documents.push(documentOf({ location: 'later', savedAt: clock.now() - 1000 }));
+  rw.books[0].highlights.push(highlightOf({ id: 777, createdAt: clock.now() - 1000 }));
+  await clock.advance(INTERVAL);
+  await clock.advance(INTERVAL);
+  assert.equal(events(gladys, SCENE_TRIGGERS.DOCUMENT_SAVED).length, 1);
+  assert.equal(events(gladys, SCENE_TRIGGERS.HIGHLIGHT_ADDED).length, 1);
+  const queries = rw.log.filter((r) => r.query.updatedAfter && r.query.location === 'new');
+  const stamps = queries.map((r) => Date.parse(r.query.updatedAfter));
+  assert.ok(stamps.at(-1) > stamps[0], 'updatedAfter never stays frozen');
+});
+
+test('an unreadable nextPageCursor is a failed reading, never the end of the list', async (t) => {
+  const { gladys, rw, clock, dataDir } = await setup(t);
+  await clock.advance(INTERVAL - MIN);
+  const now = clock.now();
+  rw.pageSize = 1;
+  rw.badCursor = 'not a cursor!';
+  rw.documents.push(documentOf({ location: 'new', savedAt: now - 1000 }));
+  rw.documents.push(documentOf({ location: 'new', savedAt: now - 1000 }));
+  const since = storeOf(dataDir).refs.reader.since;
+  await clock.advance(MIN);
+  assert.equal(events(gladys, SCENE_TRIGGERS.DOCUMENT_SAVED).length, 0);
+  assert.equal(storeOf(dataDir).refs.reader.since, since, 'the reference did not move');
+  assert.match(statusText(gladys), /failed|not read|unexpected/i);
 });
 
 test('every route failing is never "connected"', async (t) => {

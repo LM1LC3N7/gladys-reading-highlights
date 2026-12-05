@@ -47,6 +47,13 @@ export const COUNTED_LOCATIONS = Object.freeze({
   shortlist: FEATURES.SHORTLIST,
 });
 
+/**
+ * The Reader locations read for changes, one request series each: the three
+ * counted ones and the archive (finished documents). Never `feed` (the RSS
+ * items: a burst of them must not use the pages of a real addition).
+ */
+export const READ_LOCATIONS = Object.freeze(['new', 'later', 'shortlist', 'archive']);
+
 /** Every location the API documents, and the categories of a document. */
 export const LOCATIONS = Object.freeze(['new', 'later', 'shortlist', 'archive', 'feed']);
 export const CATEGORIES = Object.freeze([

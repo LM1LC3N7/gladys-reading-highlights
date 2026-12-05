@@ -73,6 +73,18 @@ const count = (value) =>
 const cursor = (value) =>
   typeof value === 'string' && /^[A-Za-z0-9:._=-]{1,200}$/.test(value) ? value : null;
 
+/**
+ * The next page of an answer: { next, unreadable }. No `nextPageCursor` (or
+ * null) is the end of the list; a cursor that is there but unreadable is not:
+ * `unreadable` (the reading fails, the list is never taken for complete).
+ */
+function nextPage(json) {
+  const raw = own(json, 'nextPageCursor');
+  if (raw === null || raw === undefined) return { next: null, unreadable: false };
+  const next = cursor(raw);
+  return { next, unreadable: next === null };
+}
+
 /** A Reader document id (ULID-like, lowercase) or null. */
 const documentId = (value) =>
   typeof value === 'string' && /^[0-9a-z]{10,40}$/.test(value) ? value : null;
@@ -136,7 +148,7 @@ function parseDocument(item) {
 }
 
 /**
- * GET /api/v3/list/ -> { count, next, documents } or null when not as
+ * GET /api/v3/list/ -> { count, next, unreadable, documents } or null when not as
  * documented. `count` (the total of the filter, every page together) is null
  * when not a count.
  */
@@ -147,11 +159,11 @@ export function parseList(json) {
     .slice(0, LIMITS.PAGE * 2)
     .map(parseDocument)
     .filter(Boolean);
-  return { count: count(own(json, 'count')), next: cursor(own(json, 'nextPageCursor')), documents };
+  return { count: count(own(json, 'count')), ...nextPage(json), documents };
 }
 
 /**
- * GET /api/v2/export/ -> { next, highlights: [{ id, text, note, createdAt,
+ * GET /api/v2/export/ -> { next, unreadable, highlights: [{ id, text, note, createdAt,
  * title, author, category, url }] } or null when not as documented. Deleted
  * and discarded highlights are dropped.
  */
@@ -185,5 +197,5 @@ export function parseExport(json) {
       });
     }
   }
-  return { next: cursor(own(json, 'nextPageCursor')), highlights };
+  return { ...nextPage(json), highlights };
 }

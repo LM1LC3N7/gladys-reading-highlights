@@ -5,7 +5,8 @@
 //   GET /api/v2/review/    the latest daily review (404 when none)
 //   GET /api/v2/export/    highlights updated after a date (paged)
 //   GET /api/v3/list/      Reader documents: a location with `limit=1` for
-//                          its `count`, or those updated after a date (paged)
+//                          its `count`, or those of a location updated after
+//                          a date (paged, never the `feed` location)
 // The token goes in the Authorization header ("Token <token>") only, to
 // readwise.io only. One request in flight at a time. Every request is counted
 // in its bucket (src/constants.js, BUCKETS: half of each published limit, in
@@ -13,7 +14,15 @@
 // by close()), else the request is not sent (LIMITED).
 // -----------------------------------------------------------------------------
 
-import { API_BASE, BUCKETS, BUCKET_WINDOW_MS, LIMITS, MAX_BYTES, TIMINGS } from '../constants.js';
+import {
+  API_BASE,
+  BUCKETS,
+  BUCKET_WINDOW_MS,
+  LIMITS,
+  MAX_BYTES,
+  READ_LOCATIONS,
+  TIMINGS,
+} from '../constants.js';
 import { CODES, ReadwiseError, httpGet } from './http.js';
 import { parseExport, parseList, parseReview, retryAfterMs, serverDate } from './parse.js';
 
@@ -177,26 +186,44 @@ export class ReadwiseClient {
   }
 
   /**
-   * The Reader documents updated after `sinceMs`, LIMITS.CHANGE_PAGES pages at
-   * most. `complete` false: more pages were left (too many changes at once).
-   * `serverNow`: the Date of the first answer (later changes come next time).
+   * The Reader documents updated after `sinceMs`, one location at a time
+   * (READ_LOCATIONS: never `feed`, the RSS items), LIMITS.CHANGE_PAGES pages
+   * at most each. A location with more pages left (too many changes at once)
+   * is `cut`: its documents are dropped, the other locations stay whole.
+   * `complete` false: some location was cut. `serverNow`: the Date of the
+   * first answer (later changes come next time).
    */
   async documentsSince(sinceMs) {
     const documents = [];
-    let next = null;
+    const cut = [];
     let serverNow = null;
-    for (let page = 0; page < LIMITS.CHANGE_PAGES; page += 1) {
-      const query = { updatedAfter: new Date(sinceMs).toISOString(), limit: String(LIMITS.PAGE) };
-      if (next) query.pageCursor = next;
-      const answer = await this.get('/api/v3/list/', query, 'v3list', MAX_BYTES.LIST);
-      const parsed = parseList(answer.json);
-      if (!parsed) throw new ReadwiseError(CODES.BAD_ANSWER, 'Not a document list');
-      if (page === 0) serverNow = answer.serverNow;
-      documents.push(...parsed.documents);
-      next = parsed.next;
-      if (!next) return { documents, complete: true, serverNow };
+    let first = true;
+    for (const location of READ_LOCATIONS) {
+      const found = [];
+      let next = null;
+      let done = false;
+      for (let page = 0; page < LIMITS.CHANGE_PAGES && !done; page += 1) {
+        const query = {
+          location,
+          updatedAfter: new Date(sinceMs).toISOString(),
+          limit: String(LIMITS.PAGE),
+        };
+        if (next) query.pageCursor = next;
+        const answer = await this.get('/api/v3/list/', query, 'v3list', MAX_BYTES.LIST);
+        const parsed = parseList(answer.json);
+        if (!parsed || parsed.unreadable) {
+          throw new ReadwiseError(CODES.BAD_ANSWER, 'Not a document list');
+        }
+        if (first) serverNow = answer.serverNow;
+        first = false;
+        found.push(...parsed.documents);
+        next = parsed.next;
+        done = !next;
+      }
+      if (done) documents.push(...found);
+      else cut.push(location);
     }
-    return { documents, complete: false, serverNow };
+    return { documents, complete: cut.length === 0, cut, serverNow };
   }
 
   /** The highlights updated after `sinceMs` (the export), like documentsSince. */
@@ -209,7 +236,9 @@ export class ReadwiseClient {
       if (next) query.pageCursor = next;
       const answer = await this.get('/api/v2/export/', query, 'v2list', MAX_BYTES.EXPORT);
       const parsed = parseExport(answer.json);
-      if (!parsed) throw new ReadwiseError(CODES.BAD_ANSWER, 'Not a highlight export');
+      if (!parsed || parsed.unreadable) {
+        throw new ReadwiseError(CODES.BAD_ANSWER, 'Not a highlight export');
+      }
       if (page === 0) serverNow = answer.serverNow;
       highlights.push(...parsed.highlights);
       next = parsed.next;

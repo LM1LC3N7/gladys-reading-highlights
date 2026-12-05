@@ -3,7 +3,8 @@
 // sets a reference (kept in /data): never an event, and a restart neither
 // repeats nor loses one.
 //
-// Daily review: "ready" when the review id differs from the reference;
+// Daily review: "ready" when the review id differs from the reference (never
+// for an empty review);
 // "completed" when the same review goes from not completed to completed.
 //
 // Documents (Reader) and highlights: the changes since the reference
@@ -24,6 +25,9 @@ import { EVENT_MAX_AGE_MS, LIMITS, OVERLAP_MS } from './constants.js';
  */
 export function detectReview(ref, review) {
   const next = { id: review.reviewId, completed: review.completed };
+  // An empty review (no passage yet) is not a review to announce: nothing, and
+  // the reference stays, so the review is announced once it holds passages.
+  if (review.count === null) return { ready: false, completed: false, ref };
   if (!ref) return { ready: false, completed: false, ref: next };
   if (ref.id !== review.reviewId) return { ready: true, completed: false, ref: next };
   // An unreadable "completed" keeps the reference: never a transition guessed.

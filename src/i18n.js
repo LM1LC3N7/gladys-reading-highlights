@@ -65,8 +65,8 @@ export const T = {
     }),
     waiting: { en: 'Waiting for the first reading.', fr: 'En attente de la première lecture.' },
     dataUnreadable: {
-      en: '/data unreadable: readings wait a whole interval, scene triggers wait.',
-      fr: '/data illisible : les lectures attendent un intervalle entier, les déclencheurs attendent.',
+      en: '/data unreadable: readings wait a whole interval, scene events are dropped.',
+      fr: '/data illisible : les lectures attendent un intervalle entier, les événements sont abandonnés.',
     },
     review: (count) => ({
       en: `Daily review: ${count} ${count === 1 ? 'highlight' : 'highlights'}.`,

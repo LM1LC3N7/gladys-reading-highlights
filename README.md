@@ -7,9 +7,10 @@ scene triggers (daily review ready, daily review completed, document saved,
 document finished, highlight added). Read only, through the official
 Readwise API, with the user's personal access token.
 
-Unofficial, not affiliated with, nor endorsed by, Readwise. Readwise and
-Reader are names of Readwise, Inc.: their terms reserve the marks, hence a
-descriptive name and no logo. **Never tested with a real Readwise account**:
+Readwise, Readwise Reader and the Readwise logos are trademarks of Readwise,
+Inc.; this is an unofficial integration, not affiliated with nor approved by
+Readwise, Inc. Their terms reserve the marks, hence a descriptive name and no
+logo. **Never tested with a real Readwise account**:
 written from the official API documentation, tested against a simulated
 Readwise.
 

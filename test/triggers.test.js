@@ -45,6 +45,14 @@ test('review: first reading is a reference; a new id is ready; completed only on
   );
 });
 
+test('review: an empty review (count null) never announces, even with a new id, and keeps the reference', () => {
+  const ref = { id: 1, completed: false };
+  const empty = { reviewId: 2, completed: false, count: null };
+  assert.deepEqual(detectReview(ref, empty), { ready: false, completed: false, ref });
+  assert.deepEqual(detectReview(null, empty), { ready: false, completed: false, ref: null });
+  assert.equal(detectReview(ref, { reviewId: 2, completed: false, count: 3 }).ready, true);
+});
+
 test('documents: saved and finished once, young only, no feed, no Reader highlight', () => {
   const ref = { since: NOW - 15 * MIN, seen: [] };
   const reading = {

@@ -172,5 +172,41 @@
     "file": "src/triggers.js",
     "from": "  if (review.completed === null) return { ready: false, completed: false, ref };",
     "to": ""
+  },
+  {
+    "name": "empty review announced",
+    "file": "src/triggers.js",
+    "from": "if (review.count === null) return { ready: false, completed: false, ref };",
+    "to": "if (false) return { ready: false, completed: false, ref };"
+  },
+  {
+    "name": "feed items read with the changes",
+    "file": "src/constants.js",
+    "from": "['new', 'later', 'shortlist', 'archive']);\n\n/** Every",
+    "to": "['new', 'later', 'shortlist', 'archive', 'feed']);\n\n/** Every"
+  },
+  {
+    "name": "one 5xx of two routes pauses everything",
+    "file": "src/app.js",
+    "from": "if (read > 0 && serverErrors === read) {",
+    "to": "if (serverErrors >= 1) {"
+  },
+  {
+    "name": "5xx of the token check pauses everything",
+    "file": "src/app.js",
+    "from": "    if (isHttp(err, 429)) {\n      await this.pause(err, generation);\n      return 'stop';\n    }\n    if (isServerError(err)) {",
+    "to": "    if (isHttp(err, 429) || isServerError(err)) {\n      await this.pause(err, generation);\n      return 'stop';\n    }\n    if (isServerError(err)) {"
+  },
+  {
+    "name": "no Date: our clock not used",
+    "file": "src/app.js",
+    "from": "const reading = { ...result, complete: true, serverNow: result.serverNow ?? this.now() };",
+    "to": "const reading = { ...result, complete: true };"
+  },
+  {
+    "name": "unreadable cursor taken for the end",
+    "file": "src/readwise/parse.js",
+    "from": "return { next, unreadable: next === null };",
+    "to": "return { next, unreadable: false };"
   }
 ]

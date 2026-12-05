@@ -6,9 +6,9 @@ Inbox, Later and Shortlist, and start a scene when the daily review is ready
 or completed, when a document is saved or finished, or when a new highlight
 arrives. Read only: Gladys never changes anything in your account.
 
-Unofficial integration, not affiliated with, nor endorsed by, Readwise.
-Readwise and Reader are names of Readwise, Inc.; their terms reserve the
-marks, so this integration carries a descriptive name and no logo. It has
+Readwise, Readwise Reader and the Readwise logos are trademarks of Readwise,
+Inc.; this is an unofficial integration, not affiliated with nor approved by
+Readwise, Inc. Their terms reserve the marks, so this integration carries a descriptive name and no logo. It has
 **never been tested with a real Readwise account**: it is written from the
 official API documentation and tested against a simulated Readwise. Reports
 are welcome.
@@ -54,8 +54,8 @@ One device appears in the _Discovery_ tab: **Reading highlights**. Features
 Each first reading only takes a reference (kept in `/data`): nothing that
 happened before the integration started is announced, and a restart neither
 repeats nor loses an event. An event is announced only once its reference is
-written in `/data`; if `/data` cannot be written, events are held back (said
-in the log) rather than risk a repeat.
+written in `/data`; if `/data` cannot be written, the events of that reading are dropped
+(never announced, said in the log) rather than risk a repeat.
 
 - **Daily review ready**: Readwise prepared a new daily review. Variables:
   number of highlights, the first highlight, its title and author, the link
@@ -74,8 +74,9 @@ in the log) rather than risk a repeat.
 
 A document or highlight is announced only while it is young: saved, moved or
 created less than 2 hours before the reading, by Readwise's clock. When more
-changes arrive at once than one reading takes (three pages of 100: an
-import), none of them is announced; the next readings go on from there. At
+changes arrive at once in one location than one reading takes (three pages of
+100 per location: an import), none of that location is announced (the other
+locations are); the next readings go on from there. At
 most 20 events per reading.
 
 ## Requests and limits
@@ -89,11 +90,12 @@ tools keep the rest. One request at a time. A reading sends:
   then once a day);
 - the daily review;
 - with Reader followed, three counts (Inbox, Later, Shortlist) and the
-  documents changed since the last reading;
+  documents changed since the last reading, one list per location (Inbox,
+  Later, Shortlist, Archive; never the RSS feed items);
 - with new highlights announced, the highlights changed since the last
   reading.
 
-That is 6 requests every 15 minutes with the defaults. A reading is never
+That is 9 requests every 15 minutes with the defaults. A reading is never
 sooner than the interval, even after a restart (the time of the last reading
 is kept in `/data`).
 
@@ -112,12 +114,16 @@ is kept in `/data`).
 - **HTTP 429** (too many requests): every request waits for the time Readwise
   asks (`Retry-After`), else 1 minute doubling, between 1 minute and 6 hours;
   kept in `/data`.
-- **HTTP 5xx**: that reading is spaced out; two in the same round pause every
-  request like a 429.
+- **HTTP 5xx**: only that route is spaced out (a `Retry-After` is honoured by
+  it alone); the other routes are still read, and a 5xx on the token check
+  blocks none of them. Every request waits, like a 429, only when every route
+  read in the round answers 5xx.
+- **Unreadable next-page cursor**: the reading fails (never taken for the end
+  of the list); the references do not move.
 - **No answer** in 15 s, an answer too large, a redirect, an unexpected
   answer: that reading is spaced out and tried again.
 - **`/data` unreadable**: readings wait a whole interval, the file is read
-  again every 10 seconds, scene triggers wait.
+  again every 10 seconds, scene events are dropped.
 
 ## Privacy
 

@@ -10,6 +10,23 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- An empty daily review (no passage) no longer announces "daily review
+  ready"; it is announced once it holds passages.
+- Reader documents are read by location (Inbox, Later, Shortlist, Archive),
+  never the RSS feed items: a burst of feed items no longer uses the pages of
+  a real addition, and a location with too many changes is silent alone.
+- A 5xx spaces only its route (a `Retry-After` is honoured by it alone); the
+  global pause stays for a 429 or when every route read answers 5xx; a 5xx on
+  the token check blocks no other route.
+- Without a `Date` header the references move on with our own clock.
+- An unreadable `nextPageCursor` fails the reading instead of ending the list.
+- Docs: events of an unwritable `/data` are dropped, not held back; stronger
+  trademark notice (Readwise, Readwise Reader, logos; unofficial); 9 requests
+  every 15 minutes.
+- CI: `timeout-minutes: 30` on both jobs.
+
 ### Added
 
 - First version: the Readwise account as one read-only device (highlights of

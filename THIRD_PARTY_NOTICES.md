@@ -13,11 +13,11 @@ documentation (read on 2026-12-05):
 The test fixtures are synthetic, shaped after the examples of that
 documentation; no real answer is captured nor redistributed.
 
-Readwise and Reader are names and marks of Readwise, Inc. Its terms of
-service reserve the marks to a written agreement: this integration therefore
-uses a descriptive name and **no logo**, and names the service only to say
-what it works with. It is unofficial, not affiliated with, nor endorsed by,
-Readwise.
+Readwise, Readwise Reader and the Readwise logos are trademarks of Readwise,
+Inc. Its terms of service reserve the marks to a written agreement: this
+integration therefore uses a descriptive name and **no logo**, and names the
+service only to say what it works with. It is an unofficial integration, not
+affiliated with nor approved by Readwise, Inc.
 
 The only runtime dependency, `@gladysassistant/integration-sdk`, is
 Apache-2.0 and installed by npm.
