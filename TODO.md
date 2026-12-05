@@ -103,3 +103,7 @@ to date at the end of every milestone.
   its sync model does not fit a polled read-only account, so the structure
   (store, rounds, refusal, tests, mutants) follows `gladys-sentry`, a
   reviewed cloud read-only module of the same shape.
+
+## Next patch
+
+- Review r2 minors (`_lots/lot29/reviews/reading-highlights-r2.md`): mutant n° 17 of `scripts/mutants.json` no longer matches anything (BADMATCH, the script exits 1): update or remove it; if the token check answers 5xx at the first round, the status says "not read" although the routes are read; milestone 2: check whether the export cursor is a number. The 20 runs under node:22-alpine were not done (VM out of memory): run them at the next patch.
